@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Golden Arrow Booking - Plan Trip</title>
+  <link rel="stylesheet" href="css/flow-components.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <style>
+    :root{
+      --navy:#0b1f3a;
+      --gold:#ffb300;
+      --accent:#ffb300;
+      --accent-dark:#f59e0b;
+      --step-border:rgba(255,179,0,.5);
+      --ghost-bg:rgba(255,179,0,.12);
+      --ghost-border:rgba(255,179,0,.35);
+      --primary-text:#111827;
+      --primary-border:rgba(255,179,0,.45);
+      --white:#ffffff;
+      --ink:#0f172a;
+      --muted:#64748b;
+      --line:rgba(15,23,42,.12);
+      --shadow:0 16px 40px rgba(11,31,58,.18);
+      --radius:18px;
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family:"Montserrat", "Trebuchet MS", system-ui, -apple-system, Segoe UI, Arial, sans-serif;
+      color:var(--ink);
+      background:
+        radial-gradient(1200px 700px at 20% 10%, rgba(255,179,0,.18), transparent 55%),
+        radial-gradient(900px 600px at 80% 40%, rgba(255,179,0,.12), transparent 60%),
+        var(--navy);
+    }
+    .two{ display:grid; grid-template-columns:1fr; gap:12px; margin-top:12px; }
+    .controls{ display:grid; grid-template-columns:1fr; gap:12px; margin-top:12px; }
+    .field span{ display:block; font-size:12px; font-weight:800; color:var(--navy); margin-bottom:6px; }
+    input{ width:100%; padding:12px; border-radius:12px; border:1px solid var(--line); background:#fff; color:var(--ink); font-family:inherit; }
+    .helper{ font-size:12px; color:var(--muted); margin:6px 0 0; }
+    .results{ margin-top:12px; padding:14px; border-radius:16px; background:rgba(255,179,0,.12); border:1px solid rgba(255,179,0,.35); }
+    .results-row{ display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-bottom:1px dashed rgba(15,23,42,.12); font-size:14px; }
+    .results-row:last-child{ border-bottom:none; }
+    @media (min-width:700px){ .two{ grid-template-columns:1fr 1fr; } .controls{ grid-template-columns:1fr 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1 class="title">Step 1: Plan Trip</h1>
+      <p class="sub">Choose your stops so we can estimate distance and time.</p>
+
+      <div class="steps">
+        <div class="step">1. Plan Trip</div>
+      </div>
+      <div id="pageNotice" class="cc-alert cc-alert-error" style="display:none; margin: 10px 0;"></div>
+
+      <div class="two">
+        <label class="field">
+          <span>From (Bus Stop)</span>
+          <input id="fromStop" list="stopList" placeholder="Search a stop" />
+        </label>
+        <label class="field">
+          <span>To (Bus Stop)</span>
+          <input id="toStop" list="stopList" placeholder="Search a stop" />
+        </label>
+      </div>
+      <datalist id="stopList"></datalist>
+
+      <div class="controls">
+        <label class="field">
+          <span>Average bus speed (km/h)</span>
+          <input id="speedInput" type="number" min="5" step="1" value="25" />
+          <div class="helper">Time is an estimate. Change this to match your reality.</div>
+        </label>
+        <label class="field">
+          <span>Route factor</span>
+          <input id="factorInput" type="number" min="1" step="0.05" value="1.25" />
+          <div class="helper">1.00 = straight-line; 1.20-1.35 often feels closer to real routes.</div>
+        </label>
+      </div>
+
+      <div class="results" id="quickResults">
+        <div class="results-row"><span>Estimated distance</span><strong id="distanceOut">-</strong></div>
+        <div class="results-row"><span>Estimated travel time</span><strong id="timeOut">-</strong></div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn ghost" type="button" id="btnBack">Back to Dashboard</button>
+        <button class="btn primary" type="button" id="btnNext">Next: Choose Fare</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/cc-utils.js"></script>
+  <script src="js/cc-validation.js"></script>
+  <script src="js/cc-components.js"></script>
+  <script>
+    const FALLBACK_STOP_NAMES = [
+      "Airport Ind",
+      "Atlantis",
+      "Belhar",
+      "Bellville",
+      "Bishop Lavis",
+      "Blaauwberg",
+      "Blouberg",
+      "Bluedowns",
+      "Bonteheuwel",
+      "Bridgetown",
+      "Cambridge",
+      "Cape Gate",
+      "Cape Town",
+      "Chatsworth",
+      "Claremont",
+      "Delft",
+      "Durbanville",
+      "Elsies River",
+      "Eversdal",
+      "Hanover Park",
+      "Harare",
+      "Kenridge",
+      "Khayelitsha",
+      "Killarney",
+      "Koeberg Power Stn",
+      "Langa",
+      "Makhaza",
+      "Mamre",
+      "Montague Gdns",
+      "Mowbray",
+      "Nyanga",
+      "Paarl",
+      "Philippi East Sap",
+      "Scottsdene",
+      "Strand",
+      "Town Centre",
+      "Tyger Valley",
+      "Wellington"
+    ];
+
+    function hashString(str){
+      let hash = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        hash ^= str.charCodeAt(i);
+        hash = (hash * 16777619) >>> 0;
+      }
+      return hash;
+    }
+
+    function pseudoCoords(name){
+      const h = hashString(name);
+      const lat = -34.20 + (h % 6000) / 10000;  // -34.20 to -33.60
+      const lon = 18.30 + ((h / 6000) % 6000) / 10000; // 18.30 to 18.90
+      return { lat, lon };
+    }
+
+    let STOPS = FALLBACK_STOP_NAMES.map(name => {
+      const coords = pseudoCoords(name);
+      return { name, lat: coords.lat, lon: coords.lon };
+    });
+
+    const datalist = document.getElementById("stopList");
+    function renderStops(){
+      datalist.innerHTML = "";
+      STOPS.forEach(stop => {
+        const opt = document.createElement("option");
+        opt.value = stop.name;
+        datalist.appendChild(opt);
+      });
+    }
+
+    async function loadGaData(){
+      try {
+        const resp = await fetch("data/golden-arrow.json", { cache: "no-store" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        if (Array.isArray(data.routePairs) && data.routePairs.length) {
+          const stopNames = [...new Set(data.routePairs.flatMap(p => [p.from, p.to]))].filter(Boolean);
+          STOPS = stopNames.map(name => {
+            const coords = pseudoCoords(name);
+            return { name, lat: coords.lat, lon: coords.lon };
+          });
+        }
+      } catch (err) {
+        console.warn("Using fallback Golden Arrow stops:", err.message);
+      }
+      renderStops();
+    }
+
+    const fromStop = document.getElementById("fromStop");
+    const toStop = document.getElementById("toStop");
+    const speedInput = document.getElementById("speedInput");
+    const factorInput = document.getElementById("factorInput");
+    const pageNotice = document.getElementById("pageNotice");
+
+    const distanceOut = document.getElementById("distanceOut");
+    const timeOut = document.getElementById("timeOut");
+
+    function toRadians(val){ return (val * Math.PI) / 180; }
+
+    function haversineKm(a, b){
+      const R = 6371;
+      const dLat = toRadians(b.lat - a.lat);
+      const dLon = toRadians(b.lon - a.lon);
+      const lat1 = toRadians(a.lat);
+      const lat2 = toRadians(b.lat);
+      const h = Math.sin(dLat/2)**2 + Math.sin(dLon/2)**2 * Math.cos(lat1) * Math.cos(lat2);
+      const c = 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+      return R * c;
+    }
+
+    function getStopByName(name){
+      return STOPS.find(s => s.name.toLowerCase() === String(name || "").toLowerCase());
+    }
+
+    function calculate(){
+      const from = getStopByName(fromStop.value);
+      const to = getStopByName(toStop.value);
+      const speed = Math.max(5, Number(speedInput.value) || 25);
+      const factor = Math.max(1, Number(factorInput.value) || 1.25);
+
+      if(!from || !to || from.name === to.name){
+        distanceOut.textContent = "-";
+        timeOut.textContent = "-";
+        return null;
+      }
+
+      const straightKm = haversineKm(from, to);
+      const distanceKm = straightKm * factor;
+      const travelMinutes = Math.round((distanceKm / speed) * 60);
+
+      distanceOut.textContent = `${distanceKm.toFixed(1)} km`;
+      timeOut.textContent = `${travelMinutes} min`;
+
+      return { from, to, distanceKm, travelMinutes, routeLabel: `${from.name} - ${to.name}` };
+    }
+
+    function saveState(estimate){
+      const state = window.CCUtils.storageGet('gaBooking', {});
+      state.from = fromStop.value;
+      state.to = toStop.value;
+      state.speed = Number(speedInput.value) || 25;
+      state.factor = Number(factorInput.value) || 1.25;
+      if (estimate) {
+        state.estimate = estimate;
+      }
+      window.CCUtils.storageSet('gaBooking', state);
+    }
+
+    [fromStop, toStop, speedInput, factorInput].forEach(input => {
+      input.addEventListener('input', () => {
+        if (window.CCComponents?.alert) window.CCComponents.alert.clear(pageNotice);
+        const estimate = calculate();
+        saveState(estimate);
+      });
+      input.addEventListener('change', () => {
+        if (window.CCComponents?.alert) window.CCComponents.alert.clear(pageNotice);
+        const estimate = calculate();
+        saveState(estimate);
+      });
+    });
+
+    document.getElementById('btnBack').addEventListener('click', () => {
+      window.location.href = 'dashboard.html';
+    });
+
+    document.getElementById('btnNext').addEventListener('click', () => {
+      const estimate = calculate();
+      if (!estimate) {
+        const check = window.CCValidation.validateSelectPair(fromStop, toStop);
+        if (window.CCComponents?.alert) {
+          window.CCComponents.alert.show(pageNotice, "error", check.ok ? "Please select two different stops." : check.msg);
+        }
+        return;
+      }
+      if (window.CCComponents?.alert) window.CCComponents.alert.clear(pageNotice);
+      saveState(estimate);
+      window.location.href = 'ga-choose-fare.html';
+    });
+
+    (async function init(){
+      await loadGaData();
+      const state = window.CCUtils.storageGet('gaBooking', {});
+      if (state.from) fromStop.value = state.from;
+      if (state.to) toStop.value = state.to;
+      if (state.speed) speedInput.value = state.speed;
+      if (state.factor) factorInput.value = state.factor;
+      const estimate = calculate();
+      saveState(estimate);
+    })();
+  </script>
+</body>
+</html>

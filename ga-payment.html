@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Golden Arrow Booking - Payment</title>
+  <style>
+    :root{
+      --navy:#0b1f3a;
+      --gold:#ffb300;
+      --white:#ffffff;
+      --ink:#0f172a;
+      --muted:#64748b;
+      --line:rgba(15,23,42,.12);
+      --shadow:0 16px 40px rgba(11,31,58,.18);
+      --radius:18px;
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family:"Montserrat", "Trebuchet MS", system-ui, -apple-system, Segoe UI, Arial, sans-serif;
+      color:var(--ink);
+      background:
+        radial-gradient(1200px 700px at 20% 10%, rgba(255,179,0,.18), transparent 55%),
+        radial-gradient(900px 600px at 80% 40%, rgba(255,179,0,.12), transparent 60%),
+        var(--navy);
+    }
+    .wrap{ max-width:980px; margin:24px auto; padding:0 18px 40px; }
+    .card{
+      background:rgba(255,255,255,.96);
+      border:1px solid rgba(255,255,255,.55);
+      border-radius:var(--radius);
+      box-shadow:var(--shadow);
+      padding:18px;
+    }
+    .title{ margin:0 0 4px; font-size:24px; font-weight:900; color:var(--navy); }
+    .sub{ margin:0; color:var(--muted); font-size:13px; font-weight:600; }
+    .steps{ display:flex; gap:8px; margin:12px 0 16px; flex-wrap:wrap; }
+    .step{ flex:1; min-width:140px; text-align:center; padding:8px 6px; border-radius:12px; font-weight:800; font-size:12px; color:var(--navy); background:#fff; border:1px solid rgba(255,179,0,.5); }
+    .results{ margin-top:12px; padding:14px; border-radius:16px; background:rgba(255,179,0,.12); border:1px solid rgba(255,179,0,.35); }
+    .results-row{ display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-bottom:1px dashed rgba(15,23,42,.12); font-size:14px; }
+    .results-row:last-child{ border-bottom:none; }
+    .note{ margin-top:10px; padding:10px 12px; border-radius:12px; background:rgba(255,179,0,.2); border:1px solid rgba(255,179,0,.4); color:#7a5200; font-weight:700; font-size:12px; }
+    .btn-row{ display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+    .btn{ border:1px solid var(--line); padding:12px 14px; border-radius:12px; font-weight:900; cursor:pointer; background:#fff; }
+    .btn.primary{ background:linear-gradient(180deg, var(--gold), #f59e0b); color:#111827; border-color:rgba(255,179,0,.45); }
+    .btn.ghost{ background:rgba(255,179,0,.12); color:var(--navy); border-color:rgba(255,179,0,.35); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1 class="title">Step 4: Payment</h1>
+      <p class="sub">Confirm your Golden Arrow ticket (demo only).</p>
+
+      <div class="steps">
+        <div class="step">4. Payment</div>
+      </div>
+
+      <div class="results">
+        <div class="results-row"><span>Operator</span><strong>Golden Arrow</strong></div>
+        <div class="results-row"><span>Selected route</span><strong id="routeOut">-</strong></div>
+        <div class="results-row"><span>Ticket type</span><strong id="fareOut">-</strong></div>
+        <div class="results-row"><span>Estimated price range</span><strong id="priceOut">-</strong></div>
+      </div>
+      <div class="note">Demo only — no real card processing on this page.</div>
+
+      <div class="btn-row">
+        <button class="btn ghost" type="button" id="btnBack">Back</button>
+        <button class="btn primary" type="button" id="btnConfirm">Confirm Purchase</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/cc-utils.js"></script>
+  <script>
+    const PRICE_MAP = {};
+    const LABEL_MAP = {
+      ride5: "5-Ride Ticket",
+      weekly: "Weekly Ticket",
+      monthly: "Monthly Ticket"
+    };
+    const PRODUCT_MAP = { ride5: "five", weekly: "weekly", monthly: "monthly" };
+
+    async function loadGaPrices(){
+      try {
+        const resp = await fetch("data/golden-arrow.json", { cache: "no-store" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const pairs = Array.isArray(data.routePairs) ? data.routePairs : [];
+        ["ride5", "weekly", "monthly"].forEach(key => {
+          const dataKey = PRODUCT_MAP[key];
+          const values = pairs
+            .map(p => Number((p.faresCents || {})[dataKey] || 0) / 100)
+            .filter(v => v > 0);
+          if (!values.length) return;
+          const min = Math.min(...values);
+          const max = Math.max(...values);
+          PRICE_MAP[key] = min === max ? `R${min.toFixed(2)}` : `~R${min.toFixed(2)} - R${max.toFixed(2)}`;
+        });
+      } catch (err) {
+        console.warn("Using fallback GA price ranges:", err.message);
+        PRICE_MAP.ride5 = "~R114.50 - R254.50";
+        PRICE_MAP.weekly = "~R212.00 - R471.00";
+        PRICE_MAP.monthly = "~R933.00 - R2,072.00";
+      }
+    }
+
+    function loadState(){
+      return window.CCUtils.storageGet('gaBooking', {});
+    }
+
+    function render(){
+      const state = loadState();
+      const estimate = state.estimate || {};
+      const fare = state.fare || "ride5";
+      document.getElementById('routeOut').textContent = estimate.routeLabel || "-";
+      document.getElementById('fareOut').textContent = LABEL_MAP[fare] || "Ticket";
+      document.getElementById('priceOut').textContent = PRICE_MAP[fare] || "-";
+    }
+
+    function storeTicket(ticket){
+      window.CCUtils.addTicket(ticket);
+    }
+
+    function createTicket(){
+      const state = loadState();
+      const fare = state.fare || "ride5";
+      const now = new Date();
+      const routeLabel = state.estimate?.routeLabel || "Golden Arrow Route";
+      const ticketId = `GA-${Date.now()}`;
+      const lifecycleType = fare === "ride5" ? "five" : fare;
+      const included = lifecycleType === "five" ? 5 : lifecycleType === "weekly" ? 10 : 48;
+      const expiryDays = lifecycleType === "weekly" ? 7 : 30;
+      return {
+        id: ticketId,
+        operator: "GoldenArrow",
+        service: "Golden Arrow",
+        route: routeLabel,
+        date: now.toISOString().slice(0,10),
+        time: `${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`,
+        type: fare,
+        passengers: 1,
+        total: PRICE_MAP[fare] || "-",
+        status: "Active",
+        purchasedAt: now.toISOString(),
+        validFrom: now.toISOString(),
+        expiresAt: new Date(now.getTime() + expiryDays * 24 * 60 * 60 * 1000).toISOString(),
+        journeysIncluded: included,
+        remainingUses: included,
+        qrData: JSON.stringify({ id: ticketId, route: routeLabel, type: fare })
+      };
+    }
+
+    document.getElementById('btnBack').addEventListener('click', () => {
+      window.location.href = 'ga-results.html';
+    });
+
+    document.getElementById('btnConfirm').addEventListener('click', () => {
+      const ticket = createTicket();
+      storeTicket(ticket);
+      window.location.href = 'dashboard.html';
+    });
+
+    (async function init(){
+      await loadGaPrices();
+      render();
+    })();
+  </script>
+</body>
+</html>

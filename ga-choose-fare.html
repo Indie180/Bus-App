@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Golden Arrow Booking - Choose Fare</title>
+  <link rel="stylesheet" href="css/flow-components.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <style>
+    :root{
+      --navy:#0b1f3a;
+      --gold:#ffb300;
+      --accent:#ffb300;
+      --accent-dark:#f59e0b;
+      --step-border:rgba(255,179,0,.5);
+      --ghost-bg:rgba(255,179,0,.12);
+      --ghost-border:rgba(255,179,0,.35);
+      --primary-text:#111827;
+      --primary-border:rgba(255,179,0,.45);
+      --white:#ffffff;
+      --ink:#0f172a;
+      --muted:#64748b;
+      --line:rgba(15,23,42,.12);
+      --shadow:0 16px 40px rgba(11,31,58,.18);
+      --radius:18px;
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family:"Montserrat", "Trebuchet MS", system-ui, -apple-system, Segoe UI, Arial, sans-serif;
+      color:var(--ink);
+      background:
+        radial-gradient(1200px 700px at 20% 10%, rgba(255,179,0,.18), transparent 55%),
+        radial-gradient(900px 600px at 80% 40%, rgba(255,179,0,.12), transparent 60%),
+        var(--navy);
+    }
+    .grid{ display:grid; grid-template-columns:1fr; gap:12px; margin-top:12px; }
+    .fare-card{
+      display:flex;
+      gap:12px;
+      align-items:flex-start;
+      padding:14px;
+      border-radius:16px;
+      border:1px solid rgba(15,23,42,.12);
+      background:#fffaf0;
+      cursor:pointer;
+    }
+    .fare-card input{ margin-top:4px; }
+    .fare-title{ font-weight:900; color:var(--navy); }
+    .fare-desc{ color:var(--muted); font-size:13px; margin-top:4px; }
+    .fare-price{ font-weight:900; color:var(--navy); margin-top:6px; }
+    @media (min-width:700px){ .grid{ grid-template-columns:1fr 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1 class="title">Step 2: Choose Fare Type</h1>
+      <p class="sub">Select a fare option to continue.</p>
+
+      <div class="steps">
+        <div class="step">2. Choose Fare</div>
+      </div>
+      <div id="pageNotice" class="cc-alert cc-alert-error" style="display:none; margin: 10px 0;"></div>
+
+      <div class="grid">
+        <label class="fare-card">
+          <input type="radio" name="fare" value="ride5" aria-label="5-ride ticket" />
+          <div>
+            <div class="fare-title">5-Ride Ticket</div>
+            <div class="fare-desc">Valid for 5 rides; price depends on your route pair.</div>
+            <div class="fare-price">~R114.50 – R254.50</div>
+          </div>
+        </label>
+        <label class="fare-card">
+          <input type="radio" name="fare" value="weekly" aria-label="Weekly ticket" />
+          <div>
+            <div class="fare-title">Weekly Ticket</div>
+            <div class="fare-desc">Good for frequent travel over a 7-day period.</div>
+            <div class="fare-price">~R212.00 – R471.00</div>
+          </div>
+        </label>
+        <label class="fare-card">
+          <input type="radio" name="fare" value="monthly" aria-label="Monthly ticket" />
+          <div>
+            <div class="fare-title">Monthly Ticket</div>
+            <div class="fare-desc">Valid for ~30 days; best value for daily commuters.</div>
+            <div class="fare-price">~R933.00 – R2,072.00</div>
+          </div>
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn ghost" type="button" id="btnBack">Back: Plan Trip</button>
+        <button class="btn primary" type="button" id="btnNext">Next: Results</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/cc-utils.js"></script>
+  <script src="js/cc-components.js"></script>
+  <script>
+    const fareRadios = Array.from(document.querySelectorAll('input[name="fare"]'));
+    const pageNotice = document.getElementById("pageNotice");
+
+    function saveFare(value){
+      const state = window.CCUtils.storageGet('gaBooking', {});
+      state.fare = value;
+      window.CCUtils.storageSet('gaBooking', state);
+    }
+
+    fareRadios.forEach(radio => {
+      radio.addEventListener('change', () => {
+        if (window.CCComponents?.alert) window.CCComponents.alert.clear(pageNotice);
+        saveFare(radio.value);
+      });
+    });
+
+    document.getElementById('btnBack').addEventListener('click', () => {
+      window.location.href = 'ga-route-calculator.html';
+    });
+
+    document.getElementById('btnNext').addEventListener('click', () => {
+      const selected = document.querySelector('input[name="fare"]:checked')?.value;
+      if (!selected) {
+        if (window.CCComponents?.alert) {
+          window.CCComponents.alert.show(pageNotice, "error", "Please select a fare option.");
+        }
+        return;
+      }
+      if (window.CCComponents?.alert) window.CCComponents.alert.clear(pageNotice);
+      saveFare(selected);
+      window.location.href = 'ga-results.html';
+    });
+
+    (function init(){
+      const state = window.CCUtils.storageGet('gaBooking', {});
+      if (state.fare) {
+        const radio = document.querySelector(`input[name="fare"][value="${state.fare}"]`);
+        if (radio) radio.checked = true;
+      }
+    })();
+  </script>
+</body>
+</html>

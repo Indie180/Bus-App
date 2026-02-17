@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Golden Arrow Booking - Results</title>
+  <link rel="stylesheet" href="css/flow-components.css" />
+  <style>
+    :root{
+      --navy:#0b1f3a;
+      --gold:#ffb300;
+      --accent:#ffb300;
+      --accent-dark:#f59e0b;
+      --step-border:rgba(255,179,0,.5);
+      --ghost-bg:rgba(255,179,0,.12);
+      --ghost-border:rgba(255,179,0,.35);
+      --primary-text:#111827;
+      --primary-border:rgba(255,179,0,.45);
+      --white:#ffffff;
+      --ink:#0f172a;
+      --muted:#64748b;
+      --line:rgba(15,23,42,.12);
+      --shadow:0 16px 40px rgba(11,31,58,.18);
+      --radius:18px;
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family:"Montserrat", "Trebuchet MS", system-ui, -apple-system, Segoe UI, Arial, sans-serif;
+      color:var(--ink);
+      background:
+        radial-gradient(1200px 700px at 20% 10%, rgba(255,179,0,.18), transparent 55%),
+        radial-gradient(900px 600px at 80% 40%, rgba(255,179,0,.12), transparent 60%),
+        var(--navy);
+    }
+    .results{ margin-top:12px; padding:14px; border-radius:16px; background:rgba(255,179,0,.12); border:1px solid rgba(255,179,0,.35); }
+    .results-row{ display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-bottom:1px dashed rgba(15,23,42,.12); font-size:14px; }
+    .results-row:last-child{ border-bottom:none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1 class="title">Step 3: Results</h1>
+      <p class="sub">Review estimated fare and trip summary.</p>
+
+      <div class="steps">
+        <div class="step">3. Results</div>
+      </div>
+
+      <div class="results">
+        <div class="results-row"><span>Selected route</span><strong id="routeOut">-</strong></div>
+        <div class="results-row"><span>Estimated distance</span><strong id="distanceOut">-</strong></div>
+        <div class="results-row"><span>Estimated travel time</span><strong id="timeOut">-</strong></div>
+        <div class="results-row"><span>Ticket type</span><strong id="fareOut">-</strong></div>
+        <div class="results-row"><span>Estimated price range</span><strong id="priceOut">-</strong></div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn ghost" type="button" id="btnBack">Back: Choose Fare</button>
+        <button class="btn primary" type="button" id="btnNext">Next: Payment</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/cc-utils.js"></script>
+  <script>
+    const PRICE_MAP = {};
+    const LABEL_MAP = {
+      ride5: "5-Ride Ticket",
+      weekly: "Weekly Ticket",
+      monthly: "Monthly Ticket"
+    };
+    const PRODUCT_MAP = { ride5: "five", weekly: "weekly", monthly: "monthly" };
+
+    async function loadGaPrices(){
+      try {
+        const resp = await fetch("data/golden-arrow.json", { cache: "no-store" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const pairs = Array.isArray(data.routePairs) ? data.routePairs : [];
+        ["ride5", "weekly", "monthly"].forEach(key => {
+          const dataKey = PRODUCT_MAP[key];
+          const values = pairs
+            .map(p => Number((p.faresCents || {})[dataKey] || 0) / 100)
+            .filter(v => v > 0);
+          if (!values.length) return;
+          const min = Math.min(...values);
+          const max = Math.max(...values);
+          PRICE_MAP[key] = min === max ? `R${min.toFixed(2)}` : `~R${min.toFixed(2)} - R${max.toFixed(2)}`;
+        });
+      } catch (err) {
+        console.warn("Using fallback GA price ranges:", err.message);
+        PRICE_MAP.ride5 = "~R114.50 - R254.50";
+        PRICE_MAP.weekly = "~R212.00 - R471.00";
+        PRICE_MAP.monthly = "~R933.00 - R2,072.00";
+      }
+    }
+
+    function loadState(){
+      return window.CCUtils.storageGet('gaBooking', {});
+    }
+
+    function render(){
+      const state = loadState();
+      const estimate = state.estimate || {};
+      const fare = state.fare || "ride5";
+      document.getElementById('routeOut').textContent = estimate.routeLabel || "-";
+      document.getElementById('distanceOut').textContent = estimate.distanceKm ? `${estimate.distanceKm.toFixed(1)} km` : "-";
+      document.getElementById('timeOut').textContent = estimate.travelMinutes ? `${estimate.travelMinutes} min` : "-";
+      document.getElementById('fareOut').textContent = LABEL_MAP[fare] || "Ticket";
+      document.getElementById('priceOut').textContent = PRICE_MAP[fare] || "-";
+    }
+
+    document.getElementById('btnBack').addEventListener('click', () => {
+      window.location.href = 'ga-choose-fare.html';
+    });
+
+    document.getElementById('btnNext').addEventListener('click', () => {
+      window.location.href = 'ga-payment.html';
+    });
+
+    (async function init(){
+      await loadGaPrices();
+      render();
+    })();
+  </script>
+</body>
+</html>
